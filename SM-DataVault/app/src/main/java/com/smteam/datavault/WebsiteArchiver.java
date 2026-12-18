@@ -42,7 +42,7 @@ public class WebsiteArchiver {
             if(!"http".equalsIgnoreCase(start.getProtocol()) && !"https".equalsIgnoreCase(start.getProtocol())) throw new IOException("Only HTTP/HTTPS websites are supported.");
             String host=start.getHost().toLowerCase(Locale.US);
             root=new File(context.getFilesDir(),"sites/"+safe(host)+"_"+System.currentTimeMillis());
-            File pages=new File(root,"pages"), assets=new File(root,"assets");
+            File pages=new File(root,"pages"), assets=new File(root,"videos");
             if(!pages.mkdirs()&&!pages.isDirectory())throw new IOException("Cannot create website folder.");
             assets.mkdirs();
             String first=normalize(start.toString()); queue.add(first); pageFiles.put(first,"pages/page_1.html");
@@ -57,14 +57,14 @@ public class WebsiteArchiver {
                     byte[] body=readLimited(conn.getInputStream(),2*1024*1024);
                     Document doc=Jsoup.parse(new String(body,java.nio.charset.Charset.forName(charset(conn.getContentType()))),pageUrl);
                     doc.select("script, base").remove(); // keep the offline copy local and avoid active remote scripts
-                    Elements elements=doc.select("[src], [poster], link[href]");
+                    Elements elements=doc.select("video[src], source[src], [data-src], link[href]");
                     for(Element el:elements){
                         if(cancelled.get())break;
-                        String attr=el.hasAttr("src")?"src":(el.hasAttr("poster")?"poster":"href");
+                        String attr=el.hasAttr("src")?"src":(el.hasAttr("data-src")?"data-src":"href");
                         String abs=el.absUrl(attr);
                         if(abs.isEmpty())continue;
                         String tag=el.tagName().toLowerCase(Locale.US);
-                        if(tag.equals("link") && !el.attr("rel").toLowerCase(Locale.US).contains("stylesheet"))continue;
+                        if(tag.equals("link"))continue;
                         String local=saveAsset(abs,assets);
                         if(local!=null)el.attr(attr,"../"+local);
                         else if(tag.equals("img")||tag.equals("video")||tag.equals("audio")||tag.equals("source"))el.removeAttr(attr);
@@ -118,7 +118,7 @@ public class WebsiteArchiver {
                 File f=new File(assets,name);
                 try(FileOutputStream o=new FileOutputStream(f)){o.write(data);}
                 totalBytes+=data.length;
-                String rel="assets/"+name;assetFiles.put(url,rel);return rel;
+                String rel="videos/"+name;assetFiles.put(url,rel);return rel;
             }finally{c.disconnect();}
         }catch(Exception e){return null;}
     }
@@ -144,7 +144,7 @@ public class WebsiteArchiver {
     private String normalize(String s)throws Exception{URL u=new URL(s);String p=u.getProtocol().toLowerCase(Locale.US)+"://"+u.getAuthority().toLowerCase(Locale.US)+u.getPath();String q=u.getQuery();return p+(q==null||q.isEmpty()?"":"?"+q);}
     private String relativePage(String from,String to){return new File(to).getName();}
     private String safe(String s){return s.replaceAll("[^A-Za-z0-9._-]","_");}
-    private String extension(String path,String type){int i=path.lastIndexOf('.');if(i>=0&&path.length()-i<=6)return safe(path.substring(i));if(type.contains("jpeg"))return ".jpg";if(type.contains("png"))return ".png";if(type.contains("gif"))return ".gif";if(type.contains("webp"))return ".webp";if(type.contains("mp4"))return ".mp4";if(type.contains("mpeg"))return ".mp3";if(type.contains("css"))return ".css";return ".bin";}
+    private boolean isVideoType(String type,String path){String p=path.toLowerCase(Locale.US);return type.startsWith("video/")||p.matches(".*\\\\.(mp4|webm|mov|m4v|3gp|ogv)$");}\n    private boolean isVideoUrl(String url){try{String p=new URL(url).getPath().toLowerCase(Locale.US);return p.matches(".*\\\\.(mp4|webm|mov|m4v|3gp|ogv)$");}catch(Exception e){return false;}}\n    private String extension(String path,String type){int i=path.lastIndexOf('.');if(i>=0&&path.length()-i<=6)return safe(path.substring(i));if(type.contains("jpeg"))return ".jpg";if(type.contains("png"))return ".png";if(type.contains("gif"))return ".gif";if(type.contains("webp"))return ".webp";if(type.contains("mp4"))return ".mp4";if(type.contains("mpeg"))return ".mp3";if(type.contains("css"))return ".css";return ".mp4";}
     private String charset(String ct){if(ct!=null){for(String p:ct.split(";"))if(p.trim().toLowerCase(Locale.US).startsWith("charset="))return p.trim().substring(8).replace("\"","");}return "UTF-8";}
     private String human(long n){return String.format(Locale.US,"%.1f MB",n/1048576d);}
     private String escape(String s){return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;");}
