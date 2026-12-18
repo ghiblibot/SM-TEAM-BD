@@ -56,7 +56,7 @@ public class WebsiteArchiver {
                     if(type!=null && !type.toLowerCase(Locale.US).contains("html"))continue;
                     byte[] body=readLimited(conn.getInputStream(),2*1024*1024);
                     Document doc=Jsoup.parse(new String(body,java.nio.charset.Charset.forName(charset(conn.getContentType()))),pageUrl);
-                    doc.select("script").remove(); // avoid active remote scripts in the offline copy
+                    doc.select("script, base").remove(); // keep the offline copy local and avoid active remote scripts
                     Elements elements=doc.select("[src], [poster], link[href]");
                     for(Element el:elements){
                         if(cancelled.get())break;
