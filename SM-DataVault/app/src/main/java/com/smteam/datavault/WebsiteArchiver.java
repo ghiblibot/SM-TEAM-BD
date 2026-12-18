@@ -1,7 +1,6 @@
 package com.smteam.datavault;
 
 import android.content.Context;
-import android.webkit.URLUtil;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -107,7 +106,6 @@ public class WebsiteArchiver {
             if(assetFiles.containsKey(url))return assetFiles.get(url);
             if(assetCount>=MAX_ASSETS || totalBytes>=MAX_TOTAL)return null;
             URL u=new URL(url);
-            if(!u.getHost().equalsIgnoreCase(new URL(queue.peek()==null?url:queue.peek()).getHost()))return null;
             HttpURLConnection c=open(url);
             try{
                 int code=c.getResponseCode(); if(code<200||code>=300)return null;
@@ -143,8 +141,8 @@ public class WebsiteArchiver {
         html+="</ul>";
         try(Writer w=new OutputStreamWriter(new FileOutputStream(new File(root,"index.html")),"UTF-8")){w.write(html);}
     }
-    private String normalize(String s)throws Exception{URL u=new URL(s);String p=u.getProtocol().toLowerCase(Locale.US)+"://"+u.getAuthority().toLowerCase(Locale.US)+u.getPath();return p+(u.getQuery().isEmpty()?"":"?"+u.getQuery());}
-    private String relativePage(String from,String to){return to;}
+    private String normalize(String s)throws Exception{URL u=new URL(s);String p=u.getProtocol().toLowerCase(Locale.US)+"://"+u.getAuthority().toLowerCase(Locale.US)+u.getPath();String q=u.getQuery();return p+(q==null||q.isEmpty()?"":"?"+q);}
+    private String relativePage(String from,String to){return new File(to).getName();}
     private String safe(String s){return s.replaceAll("[^A-Za-z0-9._-]","_");}
     private String extension(String path,String type){int i=path.lastIndexOf('.');if(i>=0&&path.length()-i<=6)return safe(path.substring(i));if(type.contains("jpeg"))return ".jpg";if(type.contains("png"))return ".png";if(type.contains("gif"))return ".gif";if(type.contains("webp"))return ".webp";if(type.contains("mp4"))return ".mp4";if(type.contains("mpeg"))return ".mp3";if(type.contains("css"))return ".css";return ".bin";}
     private String charset(String ct){if(ct!=null){for(String p:ct.split(";"))if(p.trim().toLowerCase(Locale.US).startsWith("charset="))return p.trim().substring(8).replace("\"","");}return "UTF-8";}
