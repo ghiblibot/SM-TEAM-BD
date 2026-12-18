@@ -74,6 +74,12 @@ public class WebsiteArchiver {
                         String abs=a.absUrl("href");
                         if(abs.isEmpty())continue;
                         String clean=normalize(abs);
+                        if(isVideoUrl(clean)){
+                            String video=saveAsset(clean,assets);
+                            if(video!=null){a.attr("href","../"+video);a.attr("download","");}
+                            else a.attr("href","#");
+                            continue;
+                        }
                         try{
                             URL u=new URL(clean);
                             if(u.getHost().equalsIgnoreCase(host) && ("http".equals(u.getProtocol())||"https".equals(u.getProtocol()))){
@@ -144,7 +150,15 @@ public class WebsiteArchiver {
     private String normalize(String s)throws Exception{URL u=new URL(s);String p=u.getProtocol().toLowerCase(Locale.US)+"://"+u.getAuthority().toLowerCase(Locale.US)+u.getPath();String q=u.getQuery();return p+(q==null||q.isEmpty()?"":"?"+q);}
     private String relativePage(String from,String to){return new File(to).getName();}
     private String safe(String s){return s.replaceAll("[^A-Za-z0-9._-]","_");}
-    private boolean isVideoType(String type,String path){String p=path.toLowerCase(Locale.US);return type.startsWith("video/")||p.matches(".*\\\\.(mp4|webm|mov|m4v|3gp|ogv)$");}\n    private boolean isVideoUrl(String url){try{String p=new URL(url).getPath().toLowerCase(Locale.US);return p.matches(".*\\\\.(mp4|webm|mov|m4v|3gp|ogv)$");}catch(Exception e){return false;}}\n    private String extension(String path,String type){int i=path.lastIndexOf('.');if(i>=0&&path.length()-i<=6)return safe(path.substring(i));if(type.contains("jpeg"))return ".jpg";if(type.contains("png"))return ".png";if(type.contains("gif"))return ".gif";if(type.contains("webp"))return ".webp";if(type.contains("mp4"))return ".mp4";if(type.contains("mpeg"))return ".mp3";if(type.contains("css"))return ".css";return ".mp4";}
+    private boolean isVideoType(String type,String path){
+        String p=path.toLowerCase(Locale.US);
+        return type.startsWith("video/")||p.matches(".*\\.(mp4|webm|mov|m4v|3gp|ogv)$");
+    }
+    private boolean isVideoUrl(String url){
+        try{return new URL(url).getPath().toLowerCase(Locale.US).matches(".*\\.(mp4|webm|mov|m4v|3gp|ogv)$");}
+        catch(Exception e){return false;}
+    }
+    private String extension(String path,String type){int i=path.lastIndexOf('.');if(i>=0&&path.length()-i<=6)return safe(path.substring(i));if(type.contains("jpeg"))return ".jpg";if(type.contains("png"))return ".png";if(type.contains("gif"))return ".gif";if(type.contains("webp"))return ".webp";if(type.contains("mp4"))return ".mp4";if(type.contains("mpeg"))return ".mp3";if(type.contains("css"))return ".css";return ".mp4";}
     private String charset(String ct){if(ct!=null){for(String p:ct.split(";"))if(p.trim().toLowerCase(Locale.US).startsWith("charset="))return p.trim().substring(8).replace("\"","");}return "UTF-8";}
     private String human(long n){return String.format(Locale.US,"%.1f MB",n/1048576d);}
     private String escape(String s){return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;");}
