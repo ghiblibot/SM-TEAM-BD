@@ -6,6 +6,10 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.GestureDetector;
+import android.widget.FrameLayout;
 import android.widget.*;
 import android.content.*;
 import android.net.Uri;
@@ -71,8 +75,37 @@ public class MainActivity extends Activity {
         if(count==0)videoList.addView(label("No videos saved yet.",12,Color.LTGRAY,false));
     }
     private void playVideo(File file){
-        LinearLayout screen=new LinearLayout(this);screen.setOrientation(1);screen.setBackgroundColor(Color.BLACK);Button back=new Button(this);back.setText("BACK TO MY VIDEOS");back.setOnClickListener(v->{buildUi();refreshFiles();refreshSites();refreshVideos();});screen.addView(back);
-        VideoView player=new VideoView(this);screen.addView(player,new LinearLayout.LayoutParams(-1,0,1));setContentView(screen);MediaController controls=new MediaController(this);controls.setAnchorView(player);player.setMediaController(controls);player.setVideoURI(Uri.fromFile(file));player.setOnPreparedListener(mp->{mp.setLooping(false);player.start();});player.setOnErrorListener((mp,what,extra)->{Toast.makeText(this,"This video format cannot be played on this device.",Toast.LENGTH_LONG).show();return true;});
+        getWindow().getDecorView().setSystemUiVisibility(5894|1024|512);
+        LinearLayout screen=new LinearLayout(this);screen.setOrientation(1);screen.setBackgroundColor(Color.BLACK);
+        Button back=new Button(this);back.setText("BACK TO MY VIDEOS");back.setOnClickListener(v->{getWindow().getDecorView().setSystemUiVisibility(0);buildUi();refreshFiles();refreshSites();refreshVideos();});screen.addView(back);
+        ZoomVideoView player=new ZoomVideoView();player.setBackgroundColor(Color.BLACK);screen.addView(player,new LinearLayout.LayoutParams(-1,0,1));
+        TextView hint=label("PINCH TO ZOOM · DOUBLE-TAP TO RESET/ZOOM · DRAG TO MOVE",10,Color.LTGRAY,true);hint.setGravity(Gravity.CENTER);screen.addView(hint);
+        setContentView(screen);MediaController controls=new MediaController(this);controls.setAnchorView(player);player.setMediaController(controls);player.setVideoURI(Uri.fromFile(file));player.setOnPreparedListener(mp->{mp.setLooping(false);player.start();});player.setOnErrorListener((mp,what,extra)->{Toast.makeText(this,"This video format cannot be played on this device.",Toast.LENGTH_LONG).show();return true;});
+    }
+    private final class ZoomVideoView extends VideoView {
+        private final ScaleGestureDetector scaleDetector;
+        private final GestureDetector gestureDetector;
+        private float zoom=1f,offsetX=0f,offsetY=0f,lastX,lastY;
+        private boolean dragging=false;
+        ZoomVideoView(){super(MainActivity.this);
+            scaleDetector=new ScaleGestureDetector(MainActivity.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+                @Override public boolean onScale(ScaleGestureDetector d){zoom=Math.max(1f,Math.min(4f,zoom*d.getScaleFactor()));applyZoom();return true;}
+            });
+            gestureDetector=new GestureDetector(MainActivity.this,new GestureDetector.SimpleOnGestureListener(){
+                @Override public boolean onDoubleTap(android.view.MotionEvent e){zoom=zoom>1.05f?1f:2.2f;offsetX=offsetY=0f;applyZoom();return true;}
+            });
+        }
+        private void applyZoom(){setScaleX(zoom);setScaleY(zoom);setTranslationX(offsetX);setTranslationY(offsetY);}
+        @Override public boolean onTouchEvent(MotionEvent e){
+            scaleDetector.onTouchEvent(e);gestureDetector.onTouchEvent(e);
+            if(e.getPointerCount()>1){dragging=false;return true;}
+            if(zoom>1.01f){
+                if(e.getAction()==MotionEvent.ACTION_DOWN){lastX=e.getX();lastY=e.getY();dragging=true;return true;}
+                if(e.getAction()==MotionEvent.ACTION_MOVE&&dragging){offsetX+=e.getX()-lastX;offsetY+=e.getY()-lastY;lastX=e.getX();lastY=e.getY();applyZoom();return true;}
+                if(e.getAction()==MotionEvent.ACTION_UP){dragging=false;return true;}
+            }
+            return super.onTouchEvent(e);
+        }
     }
     private void refreshSites(){
         if(siteList==null)return;siteList.removeAllViews();File[] fs=sites.listFiles();if(fs==null||fs.length==0){siteList.addView(label("No websites saved yet.",12,Color.LTGRAY,false));return;}
