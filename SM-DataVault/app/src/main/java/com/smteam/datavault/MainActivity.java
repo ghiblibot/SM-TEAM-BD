@@ -11,6 +11,7 @@ import android.content.*;
 import android.net.Uri;
 import android.text.TextUtils;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import androidx.core.content.FileProvider;
 import java.io.*;
 import java.net.*;
@@ -25,6 +26,7 @@ public class MainActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private android.content.SharedPreferences prefs;
     private WebsiteArchiver activeArchiver;
+    private WebView activeWebView;
     private final int bg=Color.rgb(8,13,27),panel=Color.rgb(20,29,49),cyan=Color.rgb(76,211,255),white=Color.WHITE;
 
     @Override public void onCreate(Bundle b){super.onCreate(b);vault=new File(getFilesDir(),"vault");vault.mkdirs();sites=new File(getFilesDir(),"sites");sites.mkdirs();prefs=getSharedPreferences("settings",MODE_PRIVATE);buildUi();refreshFiles();refreshSites();}
@@ -64,9 +66,26 @@ public class MainActivity extends Activity {
     private void refreshSites(){
         if(siteList==null)return;siteList.removeAllViews();File[] fs=sites.listFiles();if(fs==null||fs.length==0){siteList.addView(label("No websites saved yet.",12,Color.LTGRAY,false));return;}
         java.util.Arrays.sort(fs,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
-        for(File f:fs){if(!f.isDirectory())continue;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,8,0,8);TextView nm=label(f.getName()+"\n"+folderSize(f)+" · offline copy",11,white,false);nm.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));row.addView(nm);Button open=new Button(this);open.setText("OPEN");open.setEnabled(useSwitch!=null&&useSwitch.isChecked());open.setOnClickListener(v->openSite(f));row.addView(open);Button del=new Button(this);del.setText("DELETE");del.setOnClickListener(v->{deleteTree(f);refreshSites();refreshFilesTotal();});row.addView(del);siteList.addView(row);}
+        for(File f:fs){if(!f.isDirectory())continue;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,8,0,8);TextView nm=label(f.getName()+"\n"+folderSize(f)+" · offline copy",11,white,false);nm.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));row.addView(nm);Button open=new Button(this);open.setText("OPEN");open.setEnabled(true);open.setOnClickListener(v->openSite(f));row.addView(open);Button del=new Button(this);del.setText("DELETE");del.setOnClickListener(v->{deleteTree(f);refreshSites();refreshFilesTotal();});row.addView(del);siteList.addView(row);}
     }
-    private void openSite(File f){if(!useSwitch.isChecked()){siteStatus.setText("Turn USE SAVED CONTENT on first.");return;}File index=new File(f,"index.html");if(!index.exists()){siteStatus.setText("Saved website index is missing.");return;}WebView w=new WebView(this);w.getSettings().setJavaScriptEnabled(false);w.getSettings().setAllowFileAccess(true);w.loadUrl(Uri.fromFile(index).toString());setContentView(w);}
+    private void openSite(File f){
+        if(!useSwitch.isChecked()){siteStatus.setText("Turn USE SAVED CONTENT on first.");Toast.makeText(this,"First turn on USE SAVED CONTENT.",Toast.LENGTH_LONG).show();return;}
+        File index=new File(f,"index.html");
+        if(!index.exists()){siteStatus.setText("Saved website index is missing.");Toast.makeText(this,"Saved website home page is missing.",Toast.LENGTH_LONG).show();return;}
+        LinearLayout screen=new LinearLayout(this);screen.setOrientation(1);screen.setBackgroundColor(bg);
+        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(8,6,8,6);
+        Button back=new Button(this);back.setText("BACK");back.setOnClickListener(v->{activeWebView=null;buildUi();refreshFiles();refreshSites();});
+        bar.addView(back);TextView heading=label("OFFLINE WEBSITE",14,cyan,true);heading.setPadding(12,0,0,0);bar.addView(heading);screen.addView(bar);
+        activeWebView=new WebView(this);activeWebView.setBackgroundColor(Color.WHITE);
+        activeWebView.getSettings().setJavaScriptEnabled(false);activeWebView.getSettings().setAllowFileAccess(true);activeWebView.getSettings().setAllowContentAccess(false);
+        activeWebView.setWebViewClient(new WebViewClient());
+        screen.addView(activeWebView,new LinearLayout.LayoutParams(-1,0,1));setContentView(screen);
+        activeWebView.loadUrl(Uri.fromFile(index).toString());
+    }
+    @Override public void onBackPressed(){
+        if(activeWebView!=null){if(activeWebView.canGoBack()){activeWebView.goBack();return;}activeWebView=null;buildUi();refreshFiles();refreshSites();return;}
+        super.onBackPressed();
+    }
     private long folderSize(File f){long n=0;File[] a=f.listFiles();if(a!=null)for(File x:a)n+=x.isDirectory()?folderSize(x):x.length();return n;}
     private void deleteTree(File f){File[] a=f.listFiles();if(a!=null)for(File x:a)deleteTree(x);f.delete();}
     private void refreshFilesTotal(){refreshFiles();}
