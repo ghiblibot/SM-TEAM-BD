@@ -16,7 +16,11 @@ import android.net.Uri;
 import android.text.TextUtils;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.VideoView;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.PlayerView;
 import androidx.core.content.FileProvider;
 import java.io.*;
 import java.net.*;
@@ -74,39 +78,38 @@ public class MainActivity extends Activity {
         if(folders!=null)for(File folder:folders){File dir=new File(folder,"videos");File[] vids=dir.listFiles();if(vids==null)continue;for(File video:vids){if(!video.isFile())continue;count++;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,7,0,7);TextView name=label(video.getName()+"\n"+size(video.length()),11,white,false);name.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));row.addView(name);Button play=new Button(this);play.setText("PLAY");play.setOnClickListener(v->playVideo(video));row.addView(play);Button del=new Button(this);del.setText("DELETE");del.setOnClickListener(v->{video.delete();refreshVideos();refreshFilesTotal();});row.addView(del);videoList.addView(row);}}
         if(count==0)videoList.addView(label("No videos saved yet.",12,Color.LTGRAY,false));
     }
+    private ExoPlayer activePlayer;
     private void playVideo(File file){
         getWindow().getDecorView().setSystemUiVisibility(5894|1024|512);
         LinearLayout screen=new LinearLayout(this);screen.setOrientation(1);screen.setBackgroundColor(Color.BLACK);
-        Button back=new Button(this);back.setText("BACK TO MY VIDEOS");back.setOnClickListener(v->{getWindow().getDecorView().setSystemUiVisibility(0);buildUi();refreshFiles();refreshSites();refreshVideos();});screen.addView(back);
-        ZoomVideoView player=new ZoomVideoView();player.setBackgroundColor(Color.BLACK);screen.addView(player,new LinearLayout.LayoutParams(-1,0,1));
+        Button back=new Button(this);back.setText("BACK TO MY VIDEOS");back.setOnClickListener(v->{releasePlayer();getWindow().getDecorView().setSystemUiVisibility(0);buildUi();refreshFiles();refreshSites();refreshVideos();});screen.addView(back);
+        FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(Color.BLACK);screen.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
+        PlayerView playerView=new PlayerView(this);playerView.setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW);playerView.setUseController(true);playerView.setKeepContentOnPlayerReset(true);
+        frame.addView(playerView,new FrameLayout.LayoutParams(-1,-1));
         TextView hint=label("PINCH TO ZOOM · DOUBLE-TAP TO RESET/ZOOM · DRAG TO MOVE",10,Color.LTGRAY,true);hint.setGravity(Gravity.CENTER);screen.addView(hint);
-        setContentView(screen);MediaController controls=new MediaController(this);controls.setAnchorView(player);player.setMediaController(controls);player.setVideoURI(Uri.fromFile(file));player.setOnPreparedListener(mp->{mp.setLooping(false);player.start();});player.setOnErrorListener((mp,what,extra)->{Toast.makeText(this,"This video format cannot be played on this device.",Toast.LENGTH_LONG).show();return true;});
+        setContentView(screen);
+        activePlayer=new ExoPlayer.Builder(this).build();playerView.setPlayer(activePlayer);
+        activePlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)));activePlayer.prepare();activePlayer.play();
+        activePlayer.addListener(new Player.Listener(){
+            @Override public void onPlayerError(PlaybackException error){runOnUiThread(()->Toast.makeText(MainActivity.this,"Cannot decode this video: "+error.getErrorCodeName(),Toast.LENGTH_LONG).show());}
+        });
+        final float[] zoom={1f},x={0f},y={0f},lastX={0f},lastY={0f};
+        ScaleGestureDetector scale=new ScaleGestureDetector(this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            @Override public boolean onScale(ScaleGestureDetector d){zoom[0]=Math.max(1f,Math.min(4f,zoom[0]*d.getScaleFactor()));applyVideoTransform(playerView,zoom[0],x[0],y[0]);return true;}
+        });
+        GestureDetector gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
+            @Override public boolean onDoubleTap(MotionEvent e){zoom[0]=zoom[0]>1.05f?1f:2.2f;x[0]=y[0]=0f;applyVideoTransform(playerView,zoom[0],0f,0f);return true;}
+        });
+        frame.setOnTouchListener((v,e)->{
+            scale.onTouchEvent(e);gestures.onTouchEvent(e);
+            if(e.getPointerCount()>1)return true;
+            if(e.getAction()==MotionEvent.ACTION_DOWN){lastX[0]=e.getX();lastY[0]=e.getY();return zoom[0]>1.01f;}
+            if(e.getAction()==MotionEvent.ACTION_MOVE&&zoom[0]>1.01f){x[0]+=e.getX()-lastX[0];y[0]+=e.getY()-lastY[0];lastX[0]=e.getX();lastY[0]=e.getY();applyVideoTransform(playerView,zoom[0],x[0],y[0]);return true;}
+            return zoom[0]>1.01f;
+        });
     }
-    private final class ZoomVideoView extends VideoView {
-        private final ScaleGestureDetector scaleDetector;
-        private final GestureDetector gestureDetector;
-        private float zoom=1f,offsetX=0f,offsetY=0f,lastX,lastY;
-        private boolean dragging=false;
-        ZoomVideoView(){super(MainActivity.this);
-            scaleDetector=new ScaleGestureDetector(MainActivity.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
-                @Override public boolean onScale(ScaleGestureDetector d){zoom=Math.max(1f,Math.min(4f,zoom*d.getScaleFactor()));applyZoom();return true;}
-            });
-            gestureDetector=new GestureDetector(MainActivity.this,new GestureDetector.SimpleOnGestureListener(){
-                @Override public boolean onDoubleTap(android.view.MotionEvent e){zoom=zoom>1.05f?1f:2.2f;offsetX=offsetY=0f;applyZoom();return true;}
-            });
-        }
-        private void applyZoom(){setScaleX(zoom);setScaleY(zoom);setTranslationX(offsetX);setTranslationY(offsetY);}
-        @Override public boolean onTouchEvent(MotionEvent e){
-            scaleDetector.onTouchEvent(e);gestureDetector.onTouchEvent(e);
-            if(e.getPointerCount()>1){dragging=false;return true;}
-            if(zoom>1.01f){
-                if(e.getAction()==MotionEvent.ACTION_DOWN){lastX=e.getX();lastY=e.getY();dragging=true;return true;}
-                if(e.getAction()==MotionEvent.ACTION_MOVE&&dragging){offsetX+=e.getX()-lastX;offsetY+=e.getY()-lastY;lastX=e.getX();lastY=e.getY();applyZoom();return true;}
-                if(e.getAction()==MotionEvent.ACTION_UP){dragging=false;return true;}
-            }
-            return super.onTouchEvent(e);
-        }
-    }
+    private void applyVideoTransform(PlayerView view,float zoom,float x,float y){view.setScaleX(zoom);view.setScaleY(zoom);view.setTranslationX(x);view.setTranslationY(y);}
+    private void releasePlayer(){if(activePlayer!=null){activePlayer.release();activePlayer=null;}}
     private void refreshSites(){
         if(siteList==null)return;siteList.removeAllViews();File[] fs=sites.listFiles();if(fs==null||fs.length==0){siteList.addView(label("No websites saved yet.",12,Color.LTGRAY,false));return;}
         java.util.Arrays.sort(fs,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
@@ -145,5 +148,5 @@ public class MainActivity extends Activity {
     }
     private void open(File f){if(!useSwitch.isChecked()){say("Turn USE SAVED CONTENT on first.");return;}try{Uri u=FileProvider.getUriForFile(this,getPackageName()+".provider",f);Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(u,"*/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"Open saved file"));}catch(Exception e){say("No compatible app found to open this file.");}}
     private String size(long n){if(n<1024)return n+" B";if(n<1048576)return String.format(java.util.Locale.US,"%.1f KB",n/1024d);if(n<1073741824)return String.format(java.util.Locale.US,"%.2f MB",n/1048576d);return String.format(java.util.Locale.US,"%.2f GB",n/1073741824d);}
-    @Override protected void onDestroy(){if(activeArchiver!=null)activeArchiver.cancel();worker.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){releasePlayer();if(activeArchiver!=null)activeArchiver.cancel();worker.shutdown();super.onDestroy();}
 }
