@@ -70,8 +70,9 @@ public class MainActivity extends Activity {
     }
     private void openSite(File f){
         if(!useSwitch.isChecked()){siteStatus.setText("Turn USE SAVED CONTENT on first.");Toast.makeText(this,"First turn on USE SAVED CONTENT.",Toast.LENGTH_LONG).show();return;}
-        File index=new File(f,"index.html");
-        if(!index.exists()){siteStatus.setText("Saved website index is missing.");Toast.makeText(this,"Saved website home page is missing.",Toast.LENGTH_LONG).show();return;}
+        File index=new File(f,"pages/page_1.html");
+        if(!index.exists()){index=new File(f,"index.html");}
+        if(!index.exists()){siteStatus.setText("Saved website home page is missing.");Toast.makeText(this,"Saved website home page is missing.",Toast.LENGTH_LONG).show();return;}
         LinearLayout screen=new LinearLayout(this);screen.setOrientation(1);screen.setBackgroundColor(bg);
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(8,6,8,6);
         Button back=new Button(this);back.setText("BACK");back.setOnClickListener(v->{activeWebView=null;buildUi();refreshFiles();refreshSites();});
