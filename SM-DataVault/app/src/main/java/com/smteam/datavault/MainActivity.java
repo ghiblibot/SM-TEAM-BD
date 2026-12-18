@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
         LinearLayout screen=new LinearLayout(this);screen.setOrientation(1);screen.setBackgroundColor(Color.BLACK);
         Button back=new Button(this);back.setText("BACK TO MY VIDEOS");back.setOnClickListener(v->{releasePlayer();getWindow().getDecorView().setSystemUiVisibility(0);buildUi();refreshFiles();refreshSites();refreshVideos();});screen.addView(back);
         FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(Color.BLACK);screen.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
-        PlayerView playerView=new PlayerView(this);playerView.setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW);playerView.setUseController(true);playerView.setKeepContentOnPlayerReset(true);
+        PlayerView playerView=new PlayerView(this);playerView.setUseController(true);playerView.setKeepContentOnPlayerReset(true);
         frame.addView(playerView,new FrameLayout.LayoutParams(-1,-1));
         TextView hint=label("PINCH TO ZOOM · DOUBLE-TAP TO RESET/ZOOM · DRAG TO MOVE",10,Color.LTGRAY,true);hint.setGravity(Gravity.CENTER);screen.addView(hint);
         setContentView(screen);
