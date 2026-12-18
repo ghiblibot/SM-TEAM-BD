@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.text.TextUtils;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.VideoView;
 import androidx.core.content.FileProvider;
 import java.io.*;
 import java.net.*;
@@ -20,7 +21,7 @@ import java.util.concurrent.*;
 public class MainActivity extends Activity {
     private Switch saveSwitch,useSwitch;
     private EditText urlInput,siteInput;
-    private LinearLayout fileList,siteList;
+    private LinearLayout fileList,siteList,videoList;
     private TextView status,total,siteStatus;
     private File vault,sites;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -29,7 +30,7 @@ public class MainActivity extends Activity {
     private WebView activeWebView;
     private final int bg=Color.rgb(8,13,27),panel=Color.rgb(20,29,49),cyan=Color.rgb(76,211,255),white=Color.WHITE;
 
-    @Override public void onCreate(Bundle b){super.onCreate(b);vault=new File(getFilesDir(),"vault");vault.mkdirs();sites=new File(getFilesDir(),"sites");sites.mkdirs();prefs=getSharedPreferences("settings",MODE_PRIVATE);buildUi();refreshFiles();refreshSites();}
+    @Override public void onCreate(Bundle b){super.onCreate(b);vault=new File(getFilesDir(),"vault");vault.mkdirs();sites=new File(getFilesDir(),"sites");sites.mkdirs();prefs=getSharedPreferences("settings",MODE_PRIVATE);buildUi();refreshFiles();refreshSites();refreshVideos();}
     private TextView label(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(18,16,18,16);c.setBackgroundColor(panel);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,9,0,9);c.setLayoutParams(p);return c;}
     private void buildUi(){
@@ -39,17 +40,18 @@ public class MainActivity extends Activity {
         LinearLayout toggles=card();toggles.addView(label("CONTROLS",15,white,true));
         saveSwitch=new Switch(this);saveSwitch.setText("SAVE INTERNET");saveSwitch.setTextColor(white);saveSwitch.setChecked(prefs.getBoolean("save",false));saveSwitch.setPadding(0,12,0,8);saveSwitch.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("save",on).apply();say(on?"Saving enabled. Add a website or a direct file URL.":"Saving disabled.");});toggles.addView(saveSwitch);
         useSwitch=new Switch(this);useSwitch.setText("USE SAVED CONTENT");useSwitch.setTextColor(white);useSwitch.setChecked(prefs.getBoolean("use",false));useSwitch.setPadding(0,8,0,4);useSwitch.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("use",on).apply();say(on?"Offline use enabled.":"Offline use disabled.");refreshFiles();refreshSites();});toggles.addView(useSwitch);page.addView(toggles);
-        LinearLayout web=card();web.addView(label("SAVE A WEBSITE",15,white,true));TextView help=label("Enter a public website URL. The app will try to save pages and downloadable images, videos, audio and other assets from the same website for offline viewing.",12,Color.LTGRAY,false);help.setPadding(0,7,0,10);web.addView(help);
+        LinearLayout web=card();web.addView(label("SAVE VIDEOS FROM WEBSITE",15,white,true));TextView help=label("Enter a public website URL. SM DataVault will look for directly downloadable video files only. Saved videos appear below and play inside this app.",12,Color.LTGRAY,false);help.setPadding(0,7,0,10);web.addView(help);
         siteInput=new EditText(this);siteInput.setSingleLine(true);siteInput.setHint("https://example.com");siteInput.setTextColor(white);siteInput.setHintTextColor(Color.GRAY);siteInput.setBackgroundColor(Color.rgb(35,46,68));web.addView(siteInput);
-        Button saveSite=new Button(this);saveSite.setText("SAVE WEBSITE");saveSite.setOnClickListener(v->saveWebsite());web.addView(saveSite);
+        Button saveSite=new Button(this);saveSite.setText("FIND & SAVE VIDEOS");saveSite.setOnClickListener(v->saveWebsite());web.addView(saveSite);
         siteStatus=label("Website saver ready.",12,cyan,false);siteStatus.setPadding(0,8,0,2);web.addView(siteStatus);page.addView(web);
         LinearLayout savedSites=card();savedSites.addView(label("SAVED WEBSITES",15,white,true));siteList=new LinearLayout(this);siteList.setOrientation(1);savedSites.addView(siteList);page.addView(savedSites);
+        LinearLayout savedVideos=card();savedVideos.addView(label("MY VIDEOS",15,white,true));videoList=new LinearLayout(this);videoList.setOrientation(1);savedVideos.addView(videoList);page.addView(savedVideos);
         LinearLayout saver=card();saver.addView(label("SAVE A FILE",15,white,true));TextView fh=label("You can also save a direct HTTPS file link.",12,Color.LTGRAY,false);fh.setPadding(0,7,0,10);saver.addView(fh);
         urlInput=new EditText(this);urlInput.setSingleLine(true);urlInput.setHint("https://example.com/file.pdf");urlInput.setTextColor(white);urlInput.setHintTextColor(Color.GRAY);urlInput.setBackgroundColor(Color.rgb(35,46,68));saver.addView(urlInput);
         Button save=new Button(this);save.setText("SAVE FILE");save.setOnClickListener(v->download());saver.addView(save);page.addView(saver);
         LinearLayout saved=card();saved.addView(label("MY SAVED FILES",15,white,true));fileList=new LinearLayout(this);fileList.setOrientation(1);saved.addView(fileList);page.addView(saved);
         status=label("Ready.",12,cyan,false);status.setPadding(4,12,4,8);page.addView(status);
-        TextView note=label("Offline copies include only content the website makes publicly accessible. Login-only, DRM-protected, streaming, dynamically generated or blocked content may not be saved. This does not store transferable mobile data or guarantee a perfect copy of every website.",11,Color.LTGRAY,false);note.setPadding(4,10,4,16);page.addView(note);
+        TextView note=label("Only direct, publicly downloadable video files (such as MP4 or WebM) can be saved. Protected, login-only, DRM-protected, HLS/DASH streaming, dynamically generated or blocked videos may not be downloadable. Videos play inside this app; no separate file-opening app is needed.",11,Color.LTGRAY,false);note.setPadding(4,10,4,16);page.addView(note);
     }
     private void say(String s){runOnUiThread(()->status.setText(s));}
     private void saveWebsite(){
@@ -60,13 +62,22 @@ public class MainActivity extends Activity {
         siteStatus.setText("Starting website scan…");
         activeArchiver=new WebsiteArchiver(this,new WebsiteArchiver.Listener(){
             public void onProgress(String msg){runOnUiThread(()->siteStatus.setText(msg));}
-            public void onFinished(File folder,String msg){runOnUiThread(()->{siteStatus.setText(msg);refreshSites();refreshFilesTotal();});}
+            public void onFinished(File folder,String msg){runOnUiThread(()->{siteStatus.setText(msg);refreshSites();refreshVideos();refreshFilesTotal();});}
         });activeArchiver.start(link);
+    }
+    private void refreshVideos(){
+        if(videoList==null)return;videoList.removeAllViews();int count=0;File[] folders=sites.listFiles();
+        if(folders!=null)for(File folder:folders){File dir=new File(folder,"videos");File[] vids=dir.listFiles();if(vids==null)continue;for(File video:vids){if(!video.isFile())continue;count++;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,7,0,7);TextView name=label(video.getName()+"\\n"+size(video.length()),11,white,false);name.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));row.addView(name);Button play=new Button(this);play.setText("PLAY");play.setOnClickListener(v->playVideo(video));row.addView(play);Button del=new Button(this);del.setText("DELETE");del.setOnClickListener(v->{video.delete();refreshVideos();refreshFilesTotal();});row.addView(del);videoList.addView(row);}}
+        if(count==0)videoList.addView(label("No videos saved yet.",12,Color.LTGRAY,false));
+    }
+    private void playVideo(File file){
+        LinearLayout screen=new LinearLayout(this);screen.setOrientation(1);screen.setBackgroundColor(Color.BLACK);Button back=new Button(this);back.setText("BACK TO MY VIDEOS");back.setOnClickListener(v->{buildUi();refreshFiles();refreshSites();refreshVideos();});screen.addView(back);
+        VideoView player=new VideoView(this);screen.addView(player,new LinearLayout.LayoutParams(-1,0,1));setContentView(screen);MediaController controls=new MediaController(this);controls.setAnchorView(player);player.setMediaController(controls);player.setVideoURI(Uri.fromFile(file));player.setOnPreparedListener(mp->{mp.setLooping(false);player.start();});player.setOnErrorListener((mp,what,extra)->{Toast.makeText(this,"This video format cannot be played on this device.",Toast.LENGTH_LONG).show();return true;});
     }
     private void refreshSites(){
         if(siteList==null)return;siteList.removeAllViews();File[] fs=sites.listFiles();if(fs==null||fs.length==0){siteList.addView(label("No websites saved yet.",12,Color.LTGRAY,false));return;}
         java.util.Arrays.sort(fs,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
-        for(File f:fs){if(!f.isDirectory())continue;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,8,0,8);TextView nm=label(f.getName()+"\n"+folderSize(f)+" · offline copy",11,white,false);nm.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));row.addView(nm);Button open=new Button(this);open.setText("OPEN");open.setEnabled(true);open.setOnClickListener(v->openSite(f));row.addView(open);Button del=new Button(this);del.setText("DELETE");del.setOnClickListener(v->{deleteTree(f);refreshSites();refreshFilesTotal();});row.addView(del);siteList.addView(row);}
+        for(File f:fs){if(!f.isDirectory())continue;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,8,0,8);TextView nm=label(f.getName()+"\n"+folderSize(f)+" · offline copy",11,white,false);nm.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));row.addView(nm);Button open=new Button(this);open.setText("OPEN");open.setEnabled(true);open.setOnClickListener(v->openSite(f));row.addView(open);Button del=new Button(this);del.setText("DELETE");del.setOnClickListener(v->{deleteTree(f);refreshSites();refreshVideos();refreshFilesTotal();});row.addView(del);siteList.addView(row);}
     }
     private void openSite(File f){
         if(!useSwitch.isChecked()){siteStatus.setText("Turn USE SAVED CONTENT on first.");Toast.makeText(this,"First turn on USE SAVED CONTENT.",Toast.LENGTH_LONG).show();return;}
@@ -84,7 +95,7 @@ public class MainActivity extends Activity {
         activeWebView.loadUrl(Uri.fromFile(index).toString());
     }
     @Override public void onBackPressed(){
-        if(activeWebView!=null){if(activeWebView.canGoBack()){activeWebView.goBack();return;}activeWebView=null;buildUi();refreshFiles();refreshSites();return;}
+        if(activeWebView!=null){if(activeWebView.canGoBack()){activeWebView.goBack();return;}activeWebView=null;buildUi();refreshFiles();refreshSites();refreshVideos();return;}
         super.onBackPressed();
     }
     private long folderSize(File f){long n=0;File[] a=f.listFiles();if(a!=null)for(File x:a)n+=x.isDirectory()?folderSize(x):x.length();return n;}
