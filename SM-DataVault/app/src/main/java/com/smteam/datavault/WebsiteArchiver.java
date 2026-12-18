@@ -116,7 +116,7 @@ public class WebsiteArchiver {
             try{
                 int code=c.getResponseCode(); if(code<200||code>=300)return null;
                 String ct=c.getContentType()==null?"":c.getContentType().toLowerCase(Locale.US);
-                if(ct.contains("text/html"))return null;
+                if(!isVideoType(ct,u.getPath()))return null;
                 byte[] data=readLimited(c.getInputStream(),(int)Math.min(MAX_ITEM,MAX_TOTAL-totalBytes));
                 if(data.length==0)return null;
                 String ext=extension(u.getPath(),ct);
