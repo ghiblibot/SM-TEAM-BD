@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
     private void saveWebsite(){
         if(!saveSwitch.isChecked()){siteStatus.setText("Turn SAVE INTERNET on first.");return;}
         String link=siteInput.getText().toString().trim();if(TextUtils.isEmpty(link)){siteStatus.setText("Enter a website URL.");return;}
-        if(!link.matches("(?i)^https?://.+"))link="https://"+link;
+        if(!link.matches("(?i)^https?://.+"))link="https://"+link;else if(link.regionMatches(true,0,"http://",0,7))link="https://"+link.substring(7);
         try{URL u=new URL(link);if(u.getHost().isEmpty())throw new Exception();}catch(Exception e){siteStatus.setText("Enter a valid website URL.");return;}
         siteStatus.setText("Starting website scan…");
         activeArchiver=new WebsiteArchiver(this,new WebsiteArchiver.Listener(){
