@@ -86,7 +86,7 @@ public class WebsiteArchiver {
                             } else a.attr("href","#");
                         }catch(Exception ignored){a.attr("href","#");}
                     }
-                    doc.outputSettings().prettyPrint().charset("UTF-8");
+                    doc.outputSettings().prettyPrint(true).charset("UTF-8");
                     File out=new File(root,pageFiles.get(pageUrl));
                     out.getParentFile().mkdirs();
                     try(Writer w=new OutputStreamWriter(new FileOutputStream(out),"UTF-8")){w.write(doc.outerHtml());}
